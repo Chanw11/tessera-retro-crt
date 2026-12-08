@@ -1,0 +1,10 @@
+savers:
+  - saver: reel
+    name: Matrix rain
+    options: { playback: single, crt_scenes: [{ value: matrix, label: Matrix rain }] }
+  - saver: reel
+    name: Relay Desk
+    options: { playback: single, color_scenes: [{ value: desktop, label: Relay Desk }] }
+  - saver: reel
+    name: 3D brick maze
+    options: { playback: single, color_scenes: [{ value: maze, label: 3D brick maze }] }

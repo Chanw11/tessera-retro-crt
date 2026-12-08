@@ -1,0 +1,74 @@
+id: retro_crt
+version: 0.1.0
+api: "0.29"
+icon: monitor
+maintainer: Chanw11
+license: MIT
+stage: beta
+topics: [fun, tech]
+requires:
+  esphome: 2026.11.1
+boards: [guition]
+
+savers:
+  - id: reel
+    name: saver_name
+    step: clock
+    # LVGL bookkeeping. The pixel buffers and active scene live in external PSRAM.
+    memory: 1800
+    moves: true
+    example: saver_example
+    options:
+      - id: playback
+        kind: choice
+        label: playback
+        default: sequential
+        choices:
+          - { value: single, label: single }
+          - { value: sequential, label: sequential }
+          - { value: shuffle, label: shuffle }
+      - id: crt_scenes
+        kind: choice
+        multiple: 9
+        label: crt_scenes
+        hint: crt_hint
+        choices:
+          - { value: matrix, label: matrix }
+          - { value: clock, label: clock }
+          - { value: terminal, label: terminal }
+          - { value: starfield, label: starfield }
+          - { value: life, label: life }
+          - { value: scope, label: scope }
+          - { value: pong, label: pong }
+          - { value: snake, label: snake }
+          - { value: boot, label: boot }
+      - id: color_scenes
+        kind: choice
+        multiple: 9
+        label: color_scenes
+        hint: color_hint
+        choices:
+          - { value: desktop, label: desktop }
+          - { value: fire, label: fire }
+          - { value: plasma, label: plasma }
+          - { value: trails, label: trails }
+          - { value: pipes, label: pipes }
+          - { value: tunnel, label: tunnel }
+          - { value: lava, label: lava }
+          - { value: maze, label: maze }
+          - { value: flying, label: flying }
+      - { id: seconds, kind: number, label: seconds, min: 30, max: 600, step: 5, unit: s, default: 180 }
+      - id: phosphor
+        kind: choice
+        label: phosphor
+        default: green
+        choices:
+          - { value: green, label: green }
+          - { value: amber, label: amber }
+          - { value: white, label: white }
+      - { id: scanlines, kind: number, label: scanlines, min: 0, max: 65, step: 5, unit: "%", default: 35 }
+      - { id: afterglow, kind: toggle, label: afterglow, default: true }
+      - { id: flicker, kind: toggle, label: flicker, default: false }
+      - { id: transition, kind: toggle, label: transition, default: true }
+      - { id: resume, kind: toggle, label: resume, default: true }
+      - { id: fps, kind: number, label: fps, min: 10, max: 30, step: 5, unit: fps, default: 20 }
