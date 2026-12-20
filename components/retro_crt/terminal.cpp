@@ -30,7 +30,6 @@ inline int irand(int lo, int hi) { return rng::range(lo, hi); }
 class TerminalMode : public Mode {
  public:
   uint8_t decay() const override { return 60; }
-  // Während "ACCESS GRANTED" gehört der Tipp dem Terminal (Easter Egg)
 
   void begin() override {
     memset(lines_, 0, sizeof(lines_));
@@ -47,7 +46,7 @@ class TerminalMode : public Mode {
   }
 
   void update(float dt) override {
-    t_ += dt;
+    t_ = fmodf(t_ + dt, 0.6f);
     if (idx_ >= steps_.size()) {
       steps_.clear();
       idx_ = 0;
@@ -98,6 +97,8 @@ class TerminalMode : public Mode {
       case Kind::Clear:
         memset(lines_, 0, sizeof(lines_));
         row_ = 0;
+        println("RETRO-TEK SERVICE TERMINAL");
+        println("");
         finishStep(false);
         break;
     }

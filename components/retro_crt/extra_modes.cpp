@@ -1,5 +1,6 @@
 #include "modes.h"
 #include "rng.h"
+#include "sky.h"
 
 namespace esphome::retro_crt {
 namespace {
@@ -22,171 +23,132 @@ class ColorMode : public Mode {
 class DesktopMode final : public ColorMode {
  public:
   void begin() override {
-    elapsed_ = 0;
-    color(colors_, 1, 26, 28, 54);    // wallpaper
-    color(colors_, 2, 49, 47, 80);    // wallpaper pattern
-    color(colors_, 3, 229, 211, 173); // window frame
-    color(colors_, 4, 106, 67, 127);  // title bars
-    color(colors_, 5, 38, 30, 46);    // window ink
-    color(colors_, 6, 162, 121, 75);  // window shadow
-    color(colors_, 7, 252, 217, 137); // highlight
-    color(colors_, 8, 24, 53, 59);    // scope background
-    color(colors_, 9, 106, 217, 178); // phosphor
-    color(colors_, 10, 43, 86, 85);   // scope grid
-    color(colors_, 11, 245, 236, 214);
+    // Teal wallpaper, silver bevels and an electric blue active window.
+    constexpr uint8_t swatches[][3] = {
+      {9,14,29}, {0,132,133}, {5,82,91}, {200,204,212}, {13,43,149},
+      {110,117,135}, {255,255,255}, {244,181,39}, {255,233,115}, {21,46,64},
+      {71,254,198}, {46,182,250}, {255,83,97}, {16,125,217}, {38,76,95}
+    };
+    std::memcpy(colors_, swatches, sizeof(swatches));
   }
 
+  void set_clock(const ClockTime& clock) override { clock_ = clock; }
   void update(float dt) override { elapsed_ = std::fmod(elapsed_ + dt, 36.0f); }
 
-  void render(CrtBuffer& frame) override {
-    frame.overwrite = true;
-    frame.clear(1);
-    for (int y = 0; y < 240; y += 6) {
-      for (int x = (y / 6 & 1) * 3; x < 240; x += 6) frame.plot(x, y, 2);
-    }
-    frame.clearRect(0, 0, 240, 17, 4);
-    frame.text(7, 5, "RELAY DESK", 11);
-    frame.text(166, 5, "REEL / 01", 7);
-    const int drift = static_cast<int>(4 * std::sin(elapsed_ * PI / 18));
-    panel(frame, 14, 33 + drift, 166, 99, " FILE CATALOG");
-    const char* names[] = {"PULSE.DAT", "MAZE.MAP", "LUMA.REC"};
+  void render(CrtBuffer& f) override {
+    f.overwrite = true;
+    f.clear(1);
+    // Hand-drawn desktop shortcuts.
+    bevel(f, 14, 13, 25, 20);
+    f.clearRect(17, 16, 19, 13, 0);
+    f.clearRect(18, 17, 17, 10, 13);
+    f.line(19, 25, 24, 20, 11);
+    f.line(24, 20, 29, 25, 11);
+    f.fillRect(22, 33, 9, 2, 5);
+    bevel(f, 16, 35, 21, 4);
+    f.text(7, 43, "Relay", 6);
+    f.fillRect(13, 67, 10, 4, 8);
+    f.fillRect(13, 70, 27, 15, 7);
+    f.rect(13, 70, 27, 15, 0);
+    f.fillRect(14, 71, 24, 3, 6);
+    f.fillRect(14, 74, 25, 10, 8);
+    f.text(11, 90, "Apps", 6);
+
+    const int drift = static_cast<int>(5 * std::sin(elapsed_ * PI / 18));
+    const int left = 61 + drift, top = 12 + drift;
+    panel(f, left, top, 153, 104, "Samples", false);
+    f.text(left + 8, top + 23, "File  Edit  View", 0);
+    f.clearRect(left + 6, top + 35, 141, 62, 6);
+    f.rect(left + 6, top + 35, 141, 62, 5);
+    constexpr const char* names[] = {"Pulse.wav", "Glass.wav", "Orbit.wav"};
     const int selected = static_cast<int>(elapsed_ / 4) % 3;
     for (int i = 0; i < 3; ++i) {
-      const int y = 56 + drift + i * 20;
-      if (i == selected) frame.clearRect(21, y - 3, 80, 14, 7);
-      frame.text(24, y, names[i], 5);
-    }
-    const int left = 79 + drift;
-    const int top = 108 - drift;
-    panel(frame, left, top, 146, 94, " SIGNAL VIEWER");
-    frame.clearRect(left + 7, top + 23, 132, 63, 8);
-    for (int x = left + 12; x < left + 139; x += 12) frame.vline(x, top + 24, top + 84, 10);
-    for (int y = top + 28; y < top + 85; y += 11) frame.hline(left + 8, left + 138, y, 10);
-    int last_y = top + 55;
-    for (int x = 0; x < 128; ++x) {
-      const float wave = std::sin(x * 0.13f - elapsed_ * 3.0f);
-      const int y = top + 55 - static_cast<int>(wave * (7 + 13 * std::sin(x * 0.025f)));
-      if (x) frame.line(left + 8 + x, last_y, left + 9 + x, y, 9);
-      last_y = y;
-    }
-    frame.clearRect(12, 207, 69, 17, 4);
-    frame.text(17, 212, "DEMO RUN", 11);
-
-    const int px = 55 + static_cast<int>(19 * std::sin(elapsed_ * PI / 6));
-    const int py = 55 + drift + selected * 20 - static_cast<int>(6 * std::sin(elapsed_ * PI / 2));
-    frame.line(px, py, px, py + 12, 5);
-    frame.line(px, py, px + 8, py + 8, 5);
-    frame.line(px + 1, py + 3, px + 1, py + 10, 11);
-    frame.line(px + 1, py + 3, px + 6, py + 8, 11);
-    frame.overwrite = false;
-  }
-
- private:
-  static void panel(CrtBuffer& frame, int x, int y, int w, int h, const char* title) {
-    frame.clearRect(x + 4, y + 5, w, h, 5);
-    frame.clearRect(x, y, w, h, 3);
-    frame.rect(x, y, w, h, 6);
-    frame.clearRect(x + 3, y + 3, w - 6, 14, 4);
-    frame.text(x + 4, y + 6, title, 11);
-    frame.rect(x + w - 17, y + 5, 10, 10, 11);
-    frame.hline(x + w - 15, x + w - 10, y + 11, 11);
-  }
-
-  float elapsed_ = 0;
-};
-
-class MazeMode final : public ColorMode {
- public:
-  void begin() override {
-    elapsed_ = 0;
-    for (int i = 0; i < 32; ++i) {
-      // Dark teal floor, violet ceiling, two shades of ochre wall, and mortar.
-      color(colors_, i + 1, 8 + i, 13 + 2 * i, 18 + 2 * i);
-      color(colors_, i + 33, 12 + i, 10 + i, 20 + 2 * i);
-      color(colors_, i + 65, 42 + 5 * i, 23 + 3 * i, 18 + 2 * i);
-      color(colors_, i + 97, 31 + 4 * i, 11 + 2 * i, 18 + 2 * i);
-      color(colors_, i + 129, 13 + 2 * i, 14 + i, 18 + i);
-    }
-  }
-
-  void update(float dt) override { elapsed_ = std::fmod(elapsed_ + dt, 28.0f); }
-
-  void render(CrtBuffer& frame) override {
-    constexpr float path[5][2] = {{2.5f, 2.5f}, {9.5f, 2.5f}, {9.5f, 9.5f}, {2.5f, 9.5f}, {2.5f, 2.5f}};
-    const int leg = static_cast<int>(elapsed_ / 7);
-    const float t = elapsed_ - leg * 7;
-    const float walk = std::min(t / 5.8f, 1.0f);
-    const float x = path[leg][0] + (path[leg + 1][0] - path[leg][0]) * walk;
-    const float y = path[leg][1] + (path[leg + 1][1] - path[leg][1]) * walk;
-    const float turn = std::max(0.0f, (t - 5.8f) / 1.2f);
-    const float angle = PI * 0.5f * (leg + turn * turn * (3 - 2 * turn));
-    const float dx = std::cos(angle);
-    const float dy = std::sin(angle);
-    const int horizon = 113 + static_cast<int>(std::sin(walk * 32) * (1 - turn) * 3);
-
-    for (int row = 0; row < 240; ++row) {
-      const int distance_from_horizon = std::abs(row - horizon);
-      uint8_t shade = static_cast<uint8_t>(std::min(31, distance_from_horizon / 4));
-      if (row > horizon && (row % 8 == 0)) shade = shade > 3 ? shade - 3 : 0;
-      std::memset(frame.data + row * 240, (row < horizon ? 33 : 1) + shade, 240);
-    }
-
-    for (int column = 0; column < 240; column += 2) {
-      const float spread = (column + 1 - 120) * (0.72f / 120);
-      const float rx = dx - dy * spread;
-      const float ry = dy + dx * spread;
-      const float ix = std::abs(rx) < 0.00001f ? 100000.f : 1 / std::abs(rx);
-      const float iy = std::abs(ry) < 0.00001f ? 100000.f : 1 / std::abs(ry);
-      int map_x = static_cast<int>(x);
-      int map_y = static_cast<int>(y);
-      float tx = (rx < 0 ? x - map_x : map_x + 1 - x) * ix;
-      float ty = (ry < 0 ? y - map_y : map_y + 1 - y) * iy;
-      float depth = 0;
-      bool side = false;
-      do {
-        side = ty < tx;
-        if (side) {
-          map_y += ry < 0 ? -1 : 1;
-          depth = ty;
-          ty += iy;
-        } else {
-          map_x += rx < 0 ? -1 : 1;
-          depth = tx;
-          tx += ix;
-        }
-      } while (!wall(map_x, map_y));
-
-      const int height = static_cast<int>(177 / std::max(0.08f, depth));
-      const int top = horizon - height / 2;
-      const float hit = side ? x + depth * rx : y + depth * ry;
-      const int u = static_cast<int>((hit - std::floor(hit)) * 32);
-      const int light = std::clamp(static_cast<int>(32 - depth * 4) - (side ? 5 : 0), 3, 31);
-      for (int row = std::max(0, top); row < std::min(240, top + height); ++row) {
-        const int v = (row - top) * 40 / height;
-        const bool seam = v % 8 == 0 || ((u + (v / 8 % 2) * 8) % 16 == 0);
-        const int base = seam ? 129 : ((u / 8 + v / 8) % 3 == 0 ? 97 : 65);
-        frame.set(column, row, static_cast<uint8_t>(base + light));
-        frame.set(column + 1, row, static_cast<uint8_t>(base + light));
+      const int y = top + 43 + i * 18;
+      for (int j = 0; j < 6; ++j) {
+        const int h = (j * 7 + i * 3) % 5;
+        f.vline(left + 13 + 2 * j, y + 3 - h, y + 3 + h, 13);
       }
+      if (i == selected) f.clearRect(left + 29, y - 3, 79, 14, 4);
+      f.text(left + 33, y, names[i], i == selected ? 6 : 0);
     }
+
+    const int x = 12 - drift, y = 111 + drift;
+    panel(f, x, y, 179, 96, "Signal Lab", true);
+    f.clearRect(x + 6, y + 22, 167, 50, 9);
+    for (int j = 0; j < 27; ++j) {
+      const float value = 0.5f + 0.26f * std::sin(j * 0.31f + elapsed_ * 4) +
+                          0.18f * std::sin(j * 0.78f - elapsed_ * 6) + 0.06f * std::cos(elapsed_ * 11 + j);
+      for (int k = 0; k < 1 + static_cast<int>(value * 14); ++k)
+        f.fillRect(x + 9 + j * 6, y + 68 - k * 3, 5, 2, k > 11 ? 12 : k > 8 ? 8 : 10);
+    }
+    bevel(f, x + 6, y + 76, 19, 14);
+    for (int i = 0; i < 5; ++i) f.vline(x + 13 + i, y + 79 + i, y + 87 - i, 0);
+    f.text(x + 31, y + 80, names[selected], 0);
+    f.hline(x + 111, x + 166, y + 83, 5);
+    bevel(f, x + 109 + static_cast<int>(std::fmod(elapsed_, 4.0f) * 13), y + 77, 7, 12);
+
+    f.clearRect(0, 216, 240, 24, 3);
+    f.hline(0, 239, 216, 6);
+    bevel(f, 3, 219, 56, 19);
+    f.fillRect(9, 224, 8, 8, 4);
+    f.fillRect(12, 221, 2, 14, 11);
+    f.fillRect(6, 227, 14, 2, 11);
+    f.text(23, 225, "Menu", 0);
+    bevel(f, 64, 219, 96, 19);
+    f.text(72, 225, "Signal Lab", 0);
+    f.rect(167, 219, 70, 19, 5);
+    draw_sky(f, 178, 228, clock_.sky, 4, 3);
+    char time[16] = "--:--";
+    if (clock_.year) std::snprintf(time, sizeof(time), "%02d:%02d", clock_.hour, clock_.minute);
+    f.text(191, 225, time, 0);
+
+    // The pointer moves to the next file before the selection changes.
+    const float phase = std::fmod(elapsed_, 4.0f);
+    const float slide = std::max(0.f, (phase - 3.1f) / 0.9f);
+    const int px = left + 109 + static_cast<int>(6 * std::sin(elapsed_ * PI / 2));
+    const int py = top + 46 + static_cast<int>(18 * (selected + (selected == 2 ? -2 : 1) * slide * slide * (3 - 2 * slide)));
+    for (int i = 0; i <= 10; ++i) {
+      f.hline(px, px + i, py + i, 0);
+      if (i > 1 && i < 10) f.hline(px + 1, px + i - 1, py + i, 6);
+    }
+    f.line(px + 4, py + 9, px + 7, py + 15, 0);
+    f.line(px + 5, py + 9, px + 8, py + 15, 6);
+    f.line(px + 6, py + 10, px + 9, py + 15, 0);
+    f.overwrite = false;
   }
 
  private:
-  static bool wall(int x, int y) {
-    if (x <= 0 || y <= 0 || x >= 12 || y >= 12) return true;
-    if (y == 1 || y == 10) return x != 6;
-    if (x == 1 || x == 10) return y != 6;
-    return (x >= 4 && x <= 7 && y >= 4 && y <= 7) || (x == 5 && (y == 3 || y == 8));
+  static void bevel(CrtBuffer& f, int x, int y, int w, int h) {
+    f.clearRect(x, y, w, h, 3);
+    f.rect(x, y, w, h, 0);
+    f.rect(x + 1, y + 1, w - 2, h - 2, 5);
+    f.hline(x, x + w - 2, y, 6);
+    f.vline(x, y, y + h - 2, 6);
+    f.hline(x + 1, x + w - 3, y + 1, 3);
+    f.vline(x + 1, y, y + h - 3, 3);
   }
 
+  static void panel(CrtBuffer& f, int x, int y, int w, int h, const char* title, bool active) {
+    f.clearRect(x + 3, y + 4, w, h, 2);
+    bevel(f, x, y, w, h);
+    f.clearRect(x + 3, y + 3, w - 6, 15, active ? 4 : 5);
+    f.text(x + 8, y + 7, title, 6);
+    bevel(f, x + w - 30, y + 5, 12, 11);
+    f.hline(x + w - 27, x + w - 23, y + 12, 0);
+    bevel(f, x + w - 16, y + 5, 12, 11);
+    f.line(x + w - 13, y + 7, x + w - 8, y + 12, 0);
+    f.line(x + w - 13, y + 12, x + w - 8, y + 7, 0);
+  }
+
+  ClockTime clock_{};
   float elapsed_ = 0;
 };
 
 class FlyingMode final : public ColorMode {
  public:
   void begin() override {
-    color(colors_, 1, 23, 25, 57);
-    color(colors_, 2, 61, 78, 121);
+    color(colors_, 1, 97, 114, 197);
+    color(colors_, 2, 215, 221, 247);
     color(colors_, 3, 245, 224, 175);
     color(colors_, 4, 109, 88, 58);
     color(colors_, 5, 38, 43, 65);
@@ -227,6 +189,8 @@ class FlyingMode final : public ColorMode {
         frame.fillCircle(x + 4, y - 3, 7, 4);
         frame.clearRect(x - 10, y - 3, 20, 14, 4);
         frame.clearRect(x - 7, y - 4, 14, 12, 3);
+        frame.fillCircle(x - 4, y - 3, 5, 3);
+        frame.fillCircle(x + 4, y - 3, 5, 3);
         frame.clearRect(x - 3, y - 1, 6, 4, 8);
         frame.set(x + 14, y + 1, 3);
         frame.set(x + 18, y - 3, 4);
@@ -237,6 +201,9 @@ class FlyingMode final : public ColorMode {
       frame.fillCircle(x + 12, y - 3, 5, 0);
       frame.fillCircle(x, y, 12, 6);
       frame.fillCircle(x, y, 8, 9);
+      frame.fillCircle(x - 4, y - 4, 3, 7);
+      frame.fillCircle(x + 2, y + 1, 1, 5);
+      frame.fillCircle(x - 5, y + 1, 1, 5);
       frame.clearRect(x - 9, y - 13, 18, 4, 5);
       frame.clearRect(x - 4, y - 16, 8, 3, 7);
       for (int i = 0; i < 4; ++i) frame.hline(x - 22 + i, x - 7, y - 8 + i, 7);
@@ -250,7 +217,7 @@ class FlyingMode final : public ColorMode {
  private:
   struct Star { float x, y; int shade; };
   struct Flight { float x, y, speed, phase; bool toast; };
-  Star stars_[42]{};
+  Star stars_[84]{};
   Flight flights_[6]{};
   float time_ = 0;
 };
@@ -258,7 +225,6 @@ class FlyingMode final : public ColorMode {
 }  // namespace
 
 Mode* createDesktopMode() { return make_mode<DesktopMode>(); }
-Mode* createMazeMode() { return make_mode<MazeMode>(); }
 Mode* createFlyingMode() { return make_mode<FlyingMode>(); }
 
 }  // namespace esphome::retro_crt

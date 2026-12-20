@@ -27,107 +27,34 @@ void hsv(float h, uint8_t* rgb) {  // h in [0,1), volle Sättigung/Helligkeit
   memcpy(rgb, c[i % 6], 3);
 }
 
-class DesktopDemo : public Mode {
+class ColorDemo : public Mode {
  public:
-  explicit DesktopDemo(int demo) : demo_(demo) {}
   uint8_t decay() const override { return 0; }
   const uint8_t* palette() const override { return pal_; }
 
-  void begin() override {
-    if (demo_ == 1) {
-      for (int i = 0; i < 256; ++i) sinTab_[i] = (int8_t)lroundf(127 * sinf(2 * PI * i / 256));
-      for (int y = 0; y < G; ++y) {
-        for (int x = 0; x < G; ++x) {
-          const float dx = x * 2 - 120.0f, dy = y * 2 - 120.0f;
-          radial_[y * G + x] = (uint8_t)((int)(sqrtf(dx * dx + dy * dy) * 2.2f) & 255);
-        }
-      }
-    }
-    startSaver(demo_);
-  }
+ protected:
+  uint8_t pal_[256 * 3]{};
+  float t_ = 0;
+  void tick(float dt) { t_ = fmodf(t_ + dt, 3600.0f); }
+};
 
-  void update(float dt) override {
-    t_ += dt;
-    switch (demo_) {
-      case 0: updateFire(); break;
-      case 1: updatePlasmaPalette(dt); break;
-      case 2: updateMystify(dt); break;
-      case 3: updatePipes(dt); break;
-      case 4: updateTunnelPalette(dt); break;
-      case 5: break;
-    }
-  }
-
-  void render(CrtBuffer& fb) override {
-    fb.overwrite = true;
-    switch (demo_) {
-      case 0: renderFire(fb); break;
-      case 1: renderPlasma(fb); break;
-      case 2: renderMystify(fb); break;
-      case 3: memcpy(fb.data, pipeImg_, W * H); break;
-      case 4: renderTunnel(fb); break;
-      case 5: renderLava(fb); break;
-    }
-    fb.overwrite = false;
-  }
+class PipesDemo final : public ColorDemo {
+ public:
+  void begin() override { resetPipes(); setPipesPalette(); }
+  void update(float dt) override { updatePipes(dt); }
+  void render(CrtBuffer& fb) override { memcpy(fb.data, pipeImg_, W * H); }
 
  private:
-  void setFirePalette() {
-    for (int i = 0; i < 255; ++i) {
-      uint8_t* c = pal_ + i * 3;
-      if (i < 85) {            // schwarz -> rot
-        c[0] = i * 3; c[1] = 0; c[2] = 0;
-      } else if (i < 170) {    // rot -> gelb
-        c[0] = 255; c[1] = (i - 85) * 3; c[2] = 0;
-      } else {                 // gelb -> weiß
-        c[0] = 255; c[1] = 255; c[2] = (i - 170) * 3;
-      }
-    }
-    pal_[255 * 3] = pal_[255 * 3 + 1] = pal_[255 * 3 + 2] = 255;
-  }
-
-  void setRainbowPalette(float shift, bool blackZero) {
-    for (int i = 0; i < 255; ++i) hsv(i / 255.0f + shift, pal_ + i * 3);
-    if (blackZero) pal_[0] = pal_[1] = pal_[2] = 0;
-    pal_[255 * 3] = pal_[255 * 3 + 1] = pal_[255 * 3 + 2] = 255;
-  }
-
-  void startSaver(int which) {
-    switch (which) {
-      case 0:
-        memset(heat_, 0, sizeof(heat_));
-        setFirePalette();
-        break;
-      case 1:
-        plasmaShift_ = 0;
-        setRainbowPalette(0, false);
-        break;
-      case 2:
-        initMystify();
-        setRainbowPalette(0, true);
-        break;
-      case 3:
-        resetPipes();
-        setPipesPalette();
-        break;
-      case 4:
-        initTunnel();
-        updateTunnelPalette(0);
-        break;
-      default:
-        initLava();
-        setLavaPalette();
-        break;
-    }
-  }
-
   // ---------------------------------------------------------------- 3D-Rohre
   // Rohre wachsen Zelle für Zelle durch ein 3D-Gitter (Perspektive, Tiefenpuffer).
   // Gezeichnet als dicht gesetzte, schattierte Kugeln: ergibt runde Rohre und an
   // den Knicken Kugelgelenke. Ist genug gewachsen, wird der Schirm geleert.
   static constexpr int PN = 9;                // Gitterzellen je Achse
   static constexpr float PD = 12.0f;          // Kameraabstand
-  static constexpr float PF = 300.0f;         // Brennweite in Pixeln
+  // Fit even the nearest corner, including a wider joint and pixel rounding.
+  static constexpr float JOINT = 0.35f;
+  static constexpr float EXTENT = (PN - 1) / 2.0f;
+  static constexpr float PF = (W / 2 - 5) * (PD - EXTENT) / (EXTENT + JOINT);
   static constexpr float PR = 0.27f;          // Rohrradius in Zellen
   static constexpr int PIPE_HUES = 6;
   static constexpr int PIPE_SHADES = 42;      // Helligkeitsstufen je Farbe
@@ -136,8 +63,8 @@ class DesktopDemo : public Mode {
   static constexpr float PIPE_STEP = 0.05f;   // Abstand der Kugeln (Zellanteil)
 
   void setPipesPalette() {
-    static const uint8_t HUE[PIPE_HUES][3] = {{230, 40, 40}, {40, 200, 60}, {60, 90, 240},
-                                              {235, 200, 40}, {40, 210, 220}, {210, 60, 210}};
+    static const uint8_t HUE[PIPE_HUES][3] = {{255, 54, 35}, {41, 246, 127}, {85, 111, 255},
+                                              {255, 190, 29}, {31, 212, 255}, {244, 60, 195}};
     memset(pal_, 0, sizeof(pal_));
     for (int h = 0; h < PIPE_HUES; ++h) {
       for (int l = 0; l < PIPE_SHADES; ++l) {
@@ -167,11 +94,11 @@ class DesktopDemo : public Mode {
   }
   void markCell(int x, int y, int z) { pipeOcc_[(z * PN + y) * PN + x] = 1; }
 
-  void drawBall(float wx, float wy, float wz) {
+  void drawBall(float wx, float wy, float wz, float radius = PR) {
     const float d = wz + PD;
     const float sc = PF / d;
     const float sx = 120 + wx * sc, sy = 120 - wy * sc;
-    const float r = PR * sc;
+    const float r = radius * sc;
     const int ri = (int)ceilf(r);
     const int cx = (int)lroundf(sx), cy = (int)lroundf(sy);
     const int depth = (int)((wz + 5.0f) * 24);  // kleiner = näher
@@ -191,54 +118,75 @@ class DesktopDemo : public Mode {
         int z = depth - (int)(nz * r * 0.5f);
         if (z < 0) z = 0;
         const int idx = py * W + px;
-        if (z >= pipeZ_[idx]) continue;
+        if (z > pipeZ_[idx]) continue;
         pipeZ_[idx] = (uint8_t)z;
         // Licht von links oben vorne, dazu ein Glanzpunkt
         float lam = -0.45f * nx - 0.6f * ny + 0.66f * nz;
         if (lam < 0) lam = 0;
         const float lam2 = lam * lam, lam4 = lam2 * lam2;
-        float shade = 0.12f + 0.68f * lam + 0.3f * lam4 * lam4 * lam2;
+        float shade = 0.19f + 0.63f * lam + 0.34f * lam4 * lam4 * lam2;
         if (shade > 1) shade = 1;
         pipeImg_[idx] = (uint8_t)(base + (int)(shade * (PIPE_SHADES - 1)));
       }
     }
   }
 
-  // Nächste Richtung: meist geradeaus, sonst zufällig unter den freien Nachbarn
+  int projected(float x, float y, float z) const {
+    const float sc = PF / (z + PD);
+    return (int)lroundf(120 - y * sc) * W + (int)lroundf(120 + x * sc);
+  }
+
+  bool visibleStep(int d) const {
+    const auto* dir = DIRS[d];
+    const int x = pc_[0] + dir[0], y = pc_[1] + dir[1], z = pc_[2] + dir[2];
+    if (!cellFree(x, y, z)) return false;
+    // Avoid advancing down the view axis, or behind an existing run. The target
+    // and midpoint must both clear the foreground, including the current cap.
+    const float wx = cellW(x), wy = cellW(y), wz = cellW(z);
+    const int tip = projected(wx, wy, wz);
+    const int base = projected(cellW(pc_[0]), cellW(pc_[1]), cellW(pc_[2]));
+    if (abs(tip % W - base % W) + abs(tip / W - base / W) < 3) return false;
+    for (float t : {0.0f, 0.5f}) {
+      const float depth = wz - dir[2] * t;
+      const int at = projected(wx - dir[0] * t, wy - dir[1] * t, depth);
+      if (pipeZ_[at] + 5 < (depth + 5) * 24) return false;
+    }
+    return true;
+  }
+
   bool chooseDir() {
-    const int* c = pc_;
-    const bool straight =
-        rng::chance(65) && cellFree(c[0] + DIRS[pdir_][0], c[1] + DIRS[pdir_][1], c[2] + DIRS[pdir_][2]);
-    if (!straight) {
+    const int old = pdir_;
+    if (pdir_ < 0 || pdir_ >= 4 || !rng::chance(55) || !visibleStep(pdir_)) {
       int freeDirs[6], n = 0;
       for (int d = 0; d < 6; ++d)
-        if (cellFree(c[0] + DIRS[d][0], c[1] + DIRS[d][1], c[2] + DIRS[d][2])) freeDirs[n++] = d;
-      if (n == 0) return false;
+        if (visibleStep(d)) freeDirs[n++] = d;
+      if (!n) return false;
       pdir_ = freeDirs[rng::next() % n];
     }
-    markCell(c[0] + DIRS[pdir_][0], c[1] + DIRS[pdir_][1], c[2] + DIRS[pdir_][2]);
+    if (old != pdir_) drawBall(cellW(pc_[0]), cellW(pc_[1]), cellW(pc_[2]), JOINT);
+    markCell(pc_[0] + DIRS[pdir_][0], pc_[1] + DIRS[pdir_][1], pc_[2] + DIRS[pdir_][2]);
     return true;
   }
 
   void spawnPipe() {
-    for (int tries = 0; tries < 60; ++tries) {
-      const int x = rng::range(0, PN - 1), y = rng::range(0, PN - 1), z = rng::range(0, PN - 1);
-      if (!cellFree(x, y, z)) continue;
-      pc_[0] = x;
-      pc_[1] = y;
-      pc_[2] = z;
-      markCell(x, y, z);
-      pipeHue_ = (pipeHue_ + 1 + (int)(rng::next() % (PIPE_HUES - 1))) % PIPE_HUES;
-      pdir_ = (int)(rng::next() % 6);
-      drawBall(cellW(x), cellW(y), cellW(z));
-      if (chooseDir()) {
+    // Retry once on an empty grid when the visible cells of this grid are full.
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      for (int tries = 0; tries < 80; ++tries) {
+        const int x = rng::range(0, PN - 1), y = rng::range(0, PN - 1), z = rng::range(0, PN - 1);
+        if (!cellFree(x, y, z) || pipeZ_[projected(cellW(x), cellW(y), cellW(z))] != 255) continue;
+        pc_[0] = x;
+        pc_[1] = y;
+        pc_[2] = z;
+        pipeHue_ = (pipeHue_ + rng::range(1, PIPE_HUES - 1)) % PIPE_HUES;
+        pdir_ = -1;
+        if (!chooseDir()) continue;
+        markCell(x, y, z);
         pipeActive_ = true;
-        pprog_ = 0;
-        pdrawn_ = 0;
+        pprog_ = pdrawn_ = 0;
         return;
       }
+      resetPipes();
     }
-    resetPipes();  // kein Platz mehr: neu beginnen
   }
 
   void updatePipes(float dt) {
@@ -264,6 +212,25 @@ class DesktopDemo : public Mode {
     }
   }
 
+  // 3D-Rohre
+  uint8_t pipeImg_[W * H];
+  uint8_t pipeZ_[W * H];
+  uint8_t pipeOcc_[PN * PN * PN];
+  int pc_[3] = {0, 0, 0};
+  int pdir_ = 0;
+  int pipeHue_ = 0;
+  int pipeSegs_ = 0;
+  bool pipeActive_ = false;
+  float pprog_ = 0, pdrawn_ = 0;
+};
+
+class TunnelDemo final : public ColorDemo {
+ public:
+  void begin() override { initTunnel(); updateTunnelPalette(0); }
+  void update(float dt) override { tick(dt); updateTunnelPalette(dt); }
+  void render(CrtBuffer& fb) override { renderTunnel(fb); }
+
+ private:
   // ---------------------------------------------------------------- Tunnel
   // Klassischer Demo-Tunnel: pro Pixel vorberechnete Tiefe (1/Radius) und Winkel
   // adressieren eine Textur; Verschieben der Koordinaten = Flug durch die Röhre.
@@ -328,6 +295,21 @@ class DesktopDemo : public Mode {
     }
   }
 
+  // Tunnel
+  bool tunReady_ = false;
+  uint8_t tunDist_[TT * TT];
+  uint8_t tunAng_[TT * TT];
+  uint8_t tunShade_[TT * TT];
+  uint8_t tunTex_[TEX * TEX];
+};
+
+class LavaDemo final : public ColorDemo {
+ public:
+  void begin() override { initLava(); setLavaPalette(); }
+  void update(float dt) override { tick(dt); }
+  void render(CrtBuffer& fb) override { renderLava(fb); }
+
+ private:
   // ---------------------------------------------------------------- Lavalampe
   // Metaballs: Feld = Summe R²/d² aller Blasen, Schwelle ergibt weiche Kanten.
   // 1/d² kommt aus einer Tabelle (d² geviertelt, passt in den Cache).
@@ -433,6 +415,39 @@ class DesktopDemo : public Mode {
     }
   }
 
+  // Lavalampe
+  bool lavaReady_ = false;
+  uint16_t lavaInv_[D2Q];
+  uint16_t lavaGrid_[(G / 2 + 1) * (G / 2 + 1)];
+  Ball balls_[BALLS];
+};
+
+class FireDemo final : public ColorDemo {
+ public:
+  void begin() override {
+    setFirePalette();
+    for (int y = 0; y < G; ++y)
+      for (int x = 0; x < G; ++x)
+        heat_[y * FW + x] = std::clamp((y - 44) * 3 + rng::range(-25, 25), 0, 235);
+  }
+  void update(float) override { updateFire(); }
+  void render(CrtBuffer& fb) override { renderFire(fb); }
+
+ private:
+  void setFirePalette() {
+    for (int i = 0; i < 255; ++i) {
+      uint8_t* c = pal_ + i * 3;
+      if (i < 85) {            // schwarz -> rot
+        c[0] = i * 3; c[1] = 0; c[2] = 0;
+      } else if (i < 170) {    // rot -> gelb
+        c[0] = 255; c[1] = (i - 85) * 3; c[2] = 0;
+      } else {                 // gelb -> weiß
+        c[0] = 255; c[1] = 255; c[2] = (i - 170) * 3;
+      }
+    }
+    pal_[255 * 3] = pal_[255 * 3 + 1] = pal_[255 * 3 + 2] = 255;
+  }
+
   // Feuer: unten Glut, nach oben gemittelt und abgekühlt (Demoszenen-Klassiker)
   static constexpr int FW = G;
   static constexpr int FH = G + 2;
@@ -473,9 +488,34 @@ class DesktopDemo : public Mode {
     }
   }
 
+  uint8_t heat_[FW * FH]{};
+};
+
+class PlasmaDemo final : public ColorDemo {
+ public:
+  void begin() override {
+      for (int i = 0; i < 256; ++i) sinTab_[i] = (int8_t)lroundf(127 * sinf(2 * PI * i / 256));
+      for (int y = 0; y < G; ++y) {
+        for (int x = 0; x < G; ++x) {
+          const float dx = x * 2 - 120.0f, dy = y * 2 - 120.0f;
+          radial_[y * G + x] = (uint8_t)((int)(sqrtf(dx * dx + dy * dy) * 2.2f) & 255);
+        }
+      }
+    setRainbowPalette(0, false);
+  }
+  void update(float dt) override { tick(dt); updatePlasmaPalette(dt); }
+  void render(CrtBuffer& fb) override { renderPlasma(fb); }
+
+ private:
+  void setRainbowPalette(float shift, bool blackZero) {
+    for (int i = 0; i < 255; ++i) hsv(i / 255.0f + shift, pal_ + i * 3);
+    if (blackZero) pal_[0] = pal_[1] = pal_[2] = 0;
+    pal_[255 * 3] = pal_[255 * 3 + 1] = pal_[255 * 3 + 2] = 255;
+  }
+
   // Plasma: überlagerte Sinusmuster, Bewegung plus rotierende Regenbogenpalette
   void updatePlasmaPalette(float dt) {
-    plasmaShift_ += dt * 0.12f;
+    plasmaShift_ = fmodf(plasmaShift_ + dt * 0.12f, 1.0f);
     setRainbowPalette(plasmaShift_, false);
   }
   void renderPlasma(CrtBuffer& fb) {
@@ -494,10 +534,22 @@ class DesktopDemo : public Mode {
     }
   }
 
+  int8_t sinTab_[256];
+  uint8_t radial_[G * G];
+  float plasmaShift_ = 0;
+};
+
+class TrailsDemo final : public ColorDemo {
+ public:
+  void begin() override { initMystify(); for (int i = 0; i < TRAIL; ++i) updateMystify(1.0f / 14); }
+  void update(float dt) override { updateMystify(dt); }
+  void render(CrtBuffer& fb) override { fb.overwrite = true; renderMystify(fb); fb.overwrite = false; }
+
+ private:
   // Mystify: zwei Vielecke mit springenden Ecken und Spur aus früheren Positionen
   static constexpr int POLYS = 2;
   static constexpr int VERTS = 4;
-  static constexpr int TRAIL = 9;
+  static constexpr int TRAIL = 14;
   struct Poly {
     float x[VERTS], y[VERTS], vx[VERTS], vy[VERTS];
     int16_t hx[TRAIL][VERTS], hy[TRAIL][VERTS];
@@ -522,7 +574,7 @@ class DesktopDemo : public Mode {
   void updateMystify(float dt) {
     trailAcc_ += dt;
     const bool snap = trailAcc_ >= 1.0f / 14;
-    if (snap) trailAcc_ = 0;
+    if (snap) trailAcc_ = fmodf(trailAcc_, 1.0f / 14);
     for (int p = 0; p < POLYS; ++p) {
       Poly& P = polys_[p];
       for (int v = 0; v < VERTS; ++v) {
@@ -533,7 +585,7 @@ class DesktopDemo : public Mode {
         if (P.y[v] < 1) { P.y[v] = 1; P.vy[v] = fabsf(P.vy[v]); }
         if (P.y[v] > H - 2) { P.y[v] = H - 2; P.vy[v] = -fabsf(P.vy[v]); }
       }
-      P.hue += dt * 0.05f;
+      P.hue = fmodf(P.hue + dt * 0.05f, 1.0f);
       if (snap) {
         for (int v = 0; v < VERTS; ++v) {
           P.hx[P.histPos][v] = (int16_t)P.x[v];
@@ -548,9 +600,12 @@ class DesktopDemo : public Mode {
     fb.clear(0);
     for (int p = 0; p < POLYS; ++p) {
       const Poly& P = polys_[p];
-      const float hue = P.hue - floorf(P.hue);
-      const uint8_t col = (uint8_t)(1 + hue * 253);  // 1..254 (0 = schwarz)
-      for (int k = 0; k < P.histCount; ++k) {
+      for (int k = P.histCount - 1; k >= 0; --k) {
+        const uint8_t col = 1 + p * TRAIL + k;
+        uint8_t* rgb = pal_ + col * 3;
+        hsv(P.hue + 0.016f * k, rgb);
+        for (int c = 0; c < 3; ++c)
+          rgb[c] = (rgb[c] * (TRAIL - k) / TRAIL) + (255 - rgb[c]) * (k == 0 ? 45 : 12) / 100;
         const int i = (P.histPos - 1 - k + TRAIL) % TRAIL;
         for (int v = 0; v < VERTS; ++v) {
           const int w = (v + 1) % VERTS;
@@ -560,47 +615,17 @@ class DesktopDemo : public Mode {
     }
   }
 
-  const int demo_;
-  float t_ = 0;
-
-  uint8_t pal_[256 * 3];
-
-  int8_t sinTab_[256];
-  uint8_t radial_[G * G];
-  float plasmaShift_ = 0;
-
-  uint8_t heat_[FW * FH];
-
-  // 3D-Rohre
-  uint8_t pipeImg_[W * H];
-  uint8_t pipeZ_[W * H];
-  uint8_t pipeOcc_[PN * PN * PN];
-  int pc_[3] = {0, 0, 0};
-  int pdir_ = 0;
-  int pipeHue_ = 0;
-  int pipeSegs_ = 0;
-  bool pipeActive_ = false;
-  float pprog_ = 0, pdrawn_ = 0;
-
-  // Tunnel
-  bool tunReady_ = false;
-  uint8_t tunDist_[TT * TT];
-  uint8_t tunAng_[TT * TT];
-  uint8_t tunShade_[TT * TT];
-  uint8_t tunTex_[TEX * TEX];
-
-  // Lavalampe
-  bool lavaReady_ = false;
-  uint16_t lavaInv_[D2Q];
-  uint16_t lavaGrid_[(G / 2 + 1) * (G / 2 + 1)];
-  Ball balls_[BALLS];
-
   Poly polys_[POLYS];
   float trailAcc_ = 0;
 };
 
 }  // namespace
 
-Mode* createDesktopDemo(int demo) { return make_mode<DesktopDemo>(demo); }
+Mode* createPipesMode() { return make_mode<PipesDemo>(); }
+Mode* createTunnelMode() { return make_mode<TunnelDemo>(); }
+Mode* createLavaMode() { return make_mode<LavaDemo>(); }
+Mode* createFireMode() { return make_mode<FireDemo>(); }
+Mode* createPlasmaMode() { return make_mode<PlasmaDemo>(); }
+Mode* createTrailsMode() { return make_mode<TrailsDemo>(); }
 
 }  // namespace esphome::retro_crt

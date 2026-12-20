@@ -78,7 +78,7 @@ class PongMode : public Mode {
     }
 
     // Ball in Teilschritten bewegen (kein Durchtunneln bei hoher Geschwindigkeit)
-    const int sub = 4;
+    const int sub = std::max(1, (int)std::ceil(dt * speed_ / BALL));
     for (int s = 0; s < sub; ++s) {
       bx_ += vx_ * dt / sub;
       by_ += vy_ * dt / sub;
@@ -94,7 +94,9 @@ class PongMode : public Mode {
   }
 
   void render(CrtBuffer& fb) override {
-    fb.dashedV(120, 0, 239, 90, 5, 5);
+    fb.hline(0, 239, 0, 105);
+    fb.hline(0, 239, 239, 105);
+    fb.dashedV(120, 0, 239, 118, 4, 5);
     // Punktestand als 7-Segment
     drawScore(fb, 94, p_[0].score);
     drawScore(fb, 130, p_[1].score);

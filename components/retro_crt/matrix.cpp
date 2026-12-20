@@ -47,6 +47,8 @@ class MatrixMode : public Mode {
         drops_[c][d].wait = frand(0, d == 0 ? 2.5f : 8.0f);
       }
     }
+    // Enter with the rain already falling, even if standby is very short.
+    for (int i = 0; i < 48; ++i) update(0.05f);
   }
 
   void update(float dt) override {
@@ -70,7 +72,7 @@ class MatrixMode : public Mode {
         if (row >= 0 && row < ROWS) head_[c][row] = true;
         if (row >= ROWS) {
           dr.active = false;
-          dr.wait = frand(0.2f, 4.0f);
+          dr.wait = frand(0.2f, 2.7f);
         }
       }
       // Schweif verblasst
@@ -95,10 +97,10 @@ class MatrixMode : public Mode {
         const uint32_t cp = ch_[c][r];
         const bool mirror = cp >= 'A' && cp <= 'Z';
         if (head_[c][r]) {
-          fb.glyph(c * 8, r * 8, cp, 255, 1, false, mirror);
+          fb.glyph(c * 8, r * 8, cp, 255, 1, true, mirror);
         } else {
           // quadratisch ausblenden wirkt natürlicher
-          fb.glyph(c * 8, r * 8, cp, (uint8_t)(20 + 185 * v * v), 1, false, mirror);
+          fb.glyph(c * 8, r * 8, cp, (uint8_t)(23 + 194 * v), 1, false, mirror);
         }
       }
     }

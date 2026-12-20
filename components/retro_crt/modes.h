@@ -14,6 +14,8 @@ namespace esphome::retro_crt {
 
 constexpr float PI = 3.14159265358979323846f;
 
+enum class Sky : uint8_t { Unknown, Sun, Moon, Cloud, Rain };
+
 struct ClockTime {
   int year = 0;
   int month = 0;
@@ -22,6 +24,7 @@ struct ClockTime {
   int minute = 0;
   int second = 0;
   bool hour24 = true;
+  Sky sky = Sky::Unknown;
 };
 
 class Mode {
@@ -58,8 +61,17 @@ Mode* createStarfieldMode();
 Mode* createLifeMode();
 Mode* createScopeMode();
 Mode* createDesktopMode();
-Mode* createDesktopDemo(int demo);
+Mode* createFireMode();
+Mode* createPlasmaMode();
+Mode* createTrailsMode();
+Mode* createPipesMode();
+Mode* createTunnelMode();
+Mode* createLavaMode();
 Mode* createMazeMode();
+Mode* createSpiroMode();
+Mode* createPrismMode();
+Mode* createKaleidoMode();
+Mode* createVortexMode();
 Mode* createFlyingMode();
 
 }  // namespace esphome::retro_crt

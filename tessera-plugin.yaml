@@ -1,5 +1,5 @@
 id: retro_crt
-version: 0.1.0
+version: 0.2.0
 api: "0.29"
 icon: monitor
 maintainer: Chanw11
@@ -11,28 +11,34 @@ requires:
 boards: [guition]
 
 savers:
-  - id: reel
+  - id: gallery
     name: saver_name
-    step: clock
-    # LVGL bookkeeping. The pixel buffers and active scene live in external PSRAM.
+    step: own
+    domains: [sun, weather]
+    when: always
     memory: 1800
     moves: true
     example: saver_example
     options:
-      - id: playback
+      - id: scenes
         kind: choice
-        label: playback
-        default: sequential
+        multiple: 16
+        label: scenes
+        hint: scenes_hint
         choices:
-          - { value: single, label: single }
-          - { value: sequential, label: sequential }
-          - { value: shuffle, label: shuffle }
-      - id: crt_scenes
-        kind: choice
-        multiple: 9
-        label: crt_scenes
-        hint: crt_hint
-        choices:
+          - { value: maze, label: maze }
+          - { value: pipes, label: pipes }
+          - { value: trails, label: trails }
+          - { value: spiro, label: spiro }
+          - { value: prism, label: prism }
+          - { value: kaleido, label: kaleido }
+          - { value: vortex, label: vortex }
+          - { value: desktop, label: desktop }
+          - { value: flying, label: flying }
+          - { value: fire, label: fire }
+          - { value: plasma, label: plasma }
+          - { value: tunnel, label: tunnel }
+          - { value: lava, label: lava }
           - { value: matrix, label: matrix }
           - { value: clock, label: clock }
           - { value: terminal, label: terminal }
@@ -42,23 +48,20 @@ savers:
           - { value: pong, label: pong }
           - { value: snake, label: snake }
           - { value: boot, label: boot }
-      - id: color_scenes
+      - id: playback
         kind: choice
-        multiple: 9
-        label: color_scenes
-        hint: color_hint
+        label: playback
+        default: sequential
         choices:
-          - { value: desktop, label: desktop }
-          - { value: fire, label: fire }
-          - { value: plasma, label: plasma }
-          - { value: trails, label: trails }
-          - { value: pipes, label: pipes }
-          - { value: tunnel, label: tunnel }
-          - { value: lava, label: lava }
-          - { value: maze, label: maze }
-          - { value: flying, label: flying }
-      - { id: seconds, kind: number, label: seconds, min: 30, max: 600, step: 5, unit: s, default: 180 }
+          - { value: sequential, label: sequential }
+          - { value: shuffle, label: shuffle }
+          - { value: single, label: single }
+      - { id: seconds, kind: number, label: seconds, hint: seconds_hint, min: 10, max: 600, step: 5, unit: s, default: 60 }
+      - { id: resume, kind: toggle, label: resume, hint: resume_hint, default: true }
+      - { id: transition, group: effects, kind: toggle, label: transition, default: true }
+      - { id: scanlines, group: effects, kind: number, label: scanlines, min: 0, max: 65, step: 5, unit: "%", default: 15 }
       - id: phosphor
+        group: effects
         kind: choice
         label: phosphor
         default: green
@@ -66,9 +69,6 @@ savers:
           - { value: green, label: green }
           - { value: amber, label: amber }
           - { value: white, label: white }
-      - { id: scanlines, kind: number, label: scanlines, min: 0, max: 65, step: 5, unit: "%", default: 35 }
-      - { id: afterglow, kind: toggle, label: afterglow, default: true }
-      - { id: flicker, kind: toggle, label: flicker, default: false }
-      - { id: transition, kind: toggle, label: transition, default: true }
-      - { id: resume, kind: toggle, label: resume, default: true }
-      - { id: fps, kind: number, label: fps, min: 10, max: 30, step: 5, unit: fps, default: 20 }
+      - { id: afterglow, group: effects, kind: toggle, label: afterglow, default: true }
+      - { id: flicker, group: effects, kind: toggle, label: flicker, default: false }
+      - { id: fps, group: effects, kind: number, label: fps, min: 10, max: 30, step: 5, unit: fps, default: 20 }

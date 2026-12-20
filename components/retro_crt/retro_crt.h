@@ -19,7 +19,7 @@ class RetroCrt final : public Component, public tessera::Plugin {
   void set_saver(RetroSaver* saver);
 
   RetroSaver* saver_ = nullptr;
-  Scene previous_ = Scene::None;
+  PlaybackState playback_{};
 };
 
 }  // namespace esphome::retro_crt

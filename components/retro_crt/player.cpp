@@ -7,19 +7,20 @@ namespace {
 constexpr size_t LOGICAL_PIXELS = CrtBuffer::W * CrtBuffer::H;
 constexpr uint32_t HALF_TRANSITION_MS = 260;
 constexpr const char* SCENE_IDS[] = {
+    "maze", "pipes", "trails", "spiro", "prism", "kaleido", "vortex", "desktop", "flying",
+    "fire", "plasma", "tunnel", "lava",
     "matrix", "clock", "terminal", "starfield", "life", "scope", "pong", "snake", "boot",
-    "desktop", "fire", "plasma", "trails", "pipes", "tunnel", "lava", "maze", "flying",
 };
 static_assert(std::size(SCENE_IDS) == SCENE_COUNT);
 
 using Factory = Mode* (*)();
 constexpr Factory FACTORIES[] = {
+    createMazeMode, createPipesMode, createTrailsMode,
+    createSpiroMode, createPrismMode, createKaleidoMode, createVortexMode, createDesktopMode,
+    createFlyingMode, createFireMode, createPlasmaMode,
+    createTunnelMode, createLavaMode,
     createMatrixMode, createClockMode, createTerminalMode, createStarfieldMode, createLifeMode,
-    createScopeMode, createPongMode, createSnakeMode, createBootMode, createDesktopMode,
-    [] { return createDesktopDemo(0); }, [] { return createDesktopDemo(1); },
-    [] { return createDesktopDemo(2); }, [] { return createDesktopDemo(3); },
-    [] { return createDesktopDemo(4); }, [] { return createDesktopDemo(5); },
-    createMazeMode, createFlyingMode,
+    createScopeMode, createPongMode, createSnakeMode, createBootMode,
 };
 static_assert(std::size(FACTORIES) == SCENE_COUNT);
 
@@ -53,52 +54,60 @@ void Playlist::add_all_if_empty() {
   for (size_t i = 0; i < SCENE_COUNT; ++i) add(static_cast<Scene>(i));
 }
 
-bool Player::start(const Settings& settings, const Playlist& playlist, Scene previous, uint32_t now) {
+bool Player::start(const Settings& settings, const Playlist& playlist, PlaybackState& state, uint32_t now) {
   settings_ = settings;
-  playlist_ = playlist;
-  playlist_.add_all_if_empty();
-  const size_t saved_index = playlist_.index_of(previous);
-  size_t start = 0;
-  shuffle_next_ = playlist_.count;
-  transitioning_ = false;
-  switched_ = false;
-  if (settings_.resume && settings_.playback != Playback::Single && saved_index < playlist_.count) {
-    start = saved_index;
-  } else if (settings_.playback == Playback::Shuffle) {
-    start = static_cast<size_t>(rng::range(0, static_cast<int>(playlist_.count - 1)));
+  state_ = &state;
+  Playlist chosen = playlist;
+  chosen.add_all_if_empty();
+  const uint32_t duration = std::clamp(settings.interval_seconds, 10, 600) * 1000U;
+  if (!settings.resume || state.playback != settings.playback || state.duration != duration ||
+      state.playlist.count != chosen.count || state.playlist.scenes != chosen.scenes) {
+    state.playlist = chosen;
+    state.playback = settings.playback;
+    state.duration = state.remaining = duration;
+    new_round();
   }
+  active_.reset();
   phosphor_buffer_.reset(static_cast<uint8_t*>(allocate_pixels(LOGICAL_PIXELS)));
-  if (!phosphor_buffer_) return false;
   work_.data = phosphor_buffer_.get();
   frame_at_ = now;
-  show_until_ = now + static_cast<uint32_t>(settings_.interval_seconds) * 1000;
-  return switch_scene(start);
+  opening_ = false;
+  return work_.data && load_scene();
 }
 
-bool Player::switch_scene(size_t index) {
+void Player::new_round() {
+  auto& s = *state_;
+  s.position = 0;
+  for (size_t i = 0; i < s.playlist.count; ++i) s.order[i] = i;
+  if (s.playback != Playback::Shuffle) return;
+  for (size_t i = s.playlist.count - 1; i > 0; --i)
+    std::swap(s.order[i], s.order[rng::range(0, static_cast<int>(i))]);
+}
+
+void Player::advance() {
+  auto& s = *state_;
+  const size_t previous = s.order[s.position];
+  if (++s.position < s.playlist.count) return;
+  new_round();
+  if (s.playlist.count > 1 && s.order[0] == previous) std::swap(s.order[0], s.order[1]);
+}
+
+bool Player::load_scene() {
   active_.reset();
-  index_ = index;
-  const Scene next = playlist_.scenes[index];
-  active_.reset(FACTORIES[static_cast<size_t>(next)]());
-  if (!active_) return false;
-  work_.overwrite = false;
-  work_.clear();
-  active_->set_clock(clock_);
-  active_->begin();
-  return true;
-}
-
-size_t Player::next_scene() {
-  if (settings_.playback != Playback::Shuffle) return (index_ + 1) % playlist_.count;
-  if (shuffle_next_ == playlist_.count) {
-    for (size_t i = 0; i < playlist_.count; ++i) shuffle_[i] = i;
-    for (size_t i = playlist_.count - 1; i > 0; --i) {
-      std::swap(shuffle_[i], shuffle_[rng::range(0, static_cast<int>(i))]);
+  // If a large demo cannot fit, try the other choices once instead of showing a black frame.
+  for (size_t i = 0; i < state_->playlist.count; ++i) {
+    active_.reset(FACTORIES[static_cast<size_t>(current())]());
+    if (active_) {
+      work_.overwrite = false;
+      work_.clear();
+      active_->set_clock(clock_);
+      active_->begin();
+      return true;
     }
-    if (shuffle_[0] == index_) std::swap(shuffle_[0], shuffle_[1]);
-    shuffle_next_ = 0;
+    if (settings_.playback == Playback::Single) break;
+    advance();
   }
-  return shuffle_[shuffle_next_++];
+  return false;
 }
 
 void Player::set_clock(const ClockTime& value) {
@@ -108,36 +117,31 @@ void Player::set_clock(const ClockTime& value) {
 
 void Player::render(uint32_t* output, uint32_t now) {
   if (!work_.data) return;
-  const float dt = std::min(now - frame_at_, uint32_t{120}) * 0.001f;
+  const uint32_t elapsed = now - frame_at_;  // unsigned subtraction survives tick wrap
   frame_at_ = now;
-  const uint32_t scene_duration = static_cast<uint32_t>(settings_.interval_seconds) * 1000;
-  if (!transitioning_ && playlist_.count > 1 && settings_.playback != Playback::Single
-      && static_cast<int32_t>(now - show_until_) >= 0) {
-    if (settings_.transition) {
-      pending_index_ = next_scene();
-      transitioning_ = true;
-      switched_ = false;
-      transition_at_ = now;
-    } else {
-      switch_scene(next_scene());
-      show_until_ = now + scene_duration;
-    }
-  }
-
+  auto& s = *state_;
   float aperture = 1.0f;
-  if (transitioning_) {
-    const uint32_t elapsed = now - transition_at_;
-    if (elapsed >= HALF_TRANSITION_MS && !switched_) {
-      switch_scene(pending_index_);
-      switched_ = true;
-    }
-    if (elapsed >= HALF_TRANSITION_MS * 2) {
-      transitioning_ = false;
-      show_until_ = now + scene_duration;
+  if (s.playlist.count > 1 && s.playback != Playback::Single) {
+    // Real elapsed time drives rotation, independent of frame rate and the animation time cap.
+    // Center the collapse on the deadline, so it never adds time to the playlist.
+    if (elapsed >= s.remaining) {
+      const uint32_t late = elapsed - s.remaining;
+      s.remaining = s.duration - (late < s.duration ? late : 0);
+      advance();
+      load_scene();
+      opening_ = settings_.transition;
     } else {
-      aperture = std::abs(1.0f - elapsed / static_cast<float>(HALF_TRANSITION_MS));
+      s.remaining -= elapsed;
     }
+    if (opening_) {
+      const uint32_t age = s.duration - s.remaining;
+      opening_ = age < HALF_TRANSITION_MS;
+      if (opening_) aperture = age / static_cast<float>(HALF_TRANSITION_MS);
+    }
+    if (settings_.transition && s.remaining < HALF_TRANSITION_MS)
+      aperture = s.remaining / static_cast<float>(HALF_TRANSITION_MS);
   }
+  const float dt = std::min(elapsed, uint32_t{120}) * 0.001f;
   if (active_) render_mode(dt);
   compose(output, aperture);
 }
@@ -162,9 +166,10 @@ void Player::prepare_luts(const uint8_t* palette, unsigned exposure) {
   const auto& phosphor = PHOSPHORS[static_cast<size_t>(settings_.phosphor)];
   const unsigned scan = 100 - settings_.scanlines;
   for (unsigned i = 0; i < lit_.size(); ++i) {
-    unsigned r = palette ? palette[i * 3] : i * phosphor[0] / 255;
-    unsigned g = palette ? palette[i * 3 + 1] : i * phosphor[1] / 255;
-    unsigned b = palette ? palette[i * 3 + 2] : i * phosphor[2] / 255;
+    const unsigned glow = i + (i * (255 - i)) / 512;
+    unsigned r = palette ? palette[i * 3] : glow * phosphor[0] / 255;
+    unsigned g = palette ? palette[i * 3 + 1] : glow * phosphor[1] / 255;
+    unsigned b = palette ? palette[i * 3 + 2] : glow * phosphor[2] / 255;
     r = r * exposure / 256;
     g = g * exposure / 256;
     b = b * exposure / 256;

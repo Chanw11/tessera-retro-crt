@@ -1,4 +1,4 @@
-"""Register the Retro CRT clock face with Tessera's screensaver host."""
+"""Register the Retro CRT standalone step with Tessera's screensaver host."""
 
 import esphome.codegen as cg
 import esphome.config_validation as cv

@@ -98,22 +98,26 @@ class LifeMode : public Mode {
     memset(bits_, 0, sizeof(bits_));
     which_ = 0;
     gen_ = 0;
-    histCount_ = 0;
+    histCount_ = histPos_ = 0;
     restartIn_ = 0;
     stagnation_ = false;
     switch (rng::next() % 5) {
       case 0:
         place(GLIDER_GUN, 9, 10, 10);
+        place(GLIDER_GUN, 9, 60, 50);
+        place(PULSAR, 13, 24, 87);
         break;
       case 1:
         place(PULSAR, 13, 53, 53);
         place(ACORN, 3, 20, 90);
         break;
       case 2:
-        place(ACORN, 3, 56, 58);
+        for (int y = 15; y < GH; y += 42)
+          for (int x = 12; x < GW; x += 41) place(ACORN, 3, x + rng::range(0, 8), y);
         break;
       case 3:
-        place(R_PENTOMINO, 3, 59, 59);
+        for (int i = 0; i < 15; ++i)
+          place(R_PENTOMINO, 3, rng::range(2, GW - 4), rng::range(2, GH - 4));
         break;
       default:
         for (int i = 0; i < BYTES; ++i) {

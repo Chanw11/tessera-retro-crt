@@ -120,6 +120,7 @@ void CrtBuffer::rect(int x, int y, int w, int h, uint8_t v) {
 }
 
 void CrtBuffer::fillRect(int x, int y, int w, int h, uint8_t v) {
+  if (w <= 0 || h <= 0) return;
   for (int yy = y; yy < y + h; ++yy) hline(x, x + w - 1, yy, v);
 }
 

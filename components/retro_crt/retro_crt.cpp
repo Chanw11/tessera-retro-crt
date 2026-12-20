@@ -16,7 +16,7 @@ Settings read_settings(JsonObjectConst options) {
   const std::string_view color = options["phosphor"] | "green";
   if (color == "amber") settings.phosphor = Phosphor::Amber;
   if (color == "white") settings.phosphor = Phosphor::White;
-  settings.interval_seconds = std::clamp(options["seconds"] | settings.interval_seconds, 30, 600);
+  settings.interval_seconds = std::clamp(options["seconds"] | settings.interval_seconds, 10, 600);
   settings.scanlines = std::clamp(options["scanlines"] | settings.scanlines, 0, 65);
   settings.fps = std::clamp(options["fps"] | settings.fps, 10, 30);
   settings.afterglow = options["afterglow"] | settings.afterglow;
@@ -28,10 +28,8 @@ Settings read_settings(JsonObjectConst options) {
 
 Playlist read_playlist(JsonObjectConst options) {
   Playlist list;
-  for (const char* key : {"crt_scenes", "color_scenes"}) {
-    for (JsonVariantConst item : options[key].as<JsonArrayConst>()) {
-      list.add(scene_from_id(item["value"] | ""));
-    }
+  for (JsonVariantConst item : options["scenes"].as<JsonArrayConst>()) {
+    list.add(scene_from_id(item["value"] | ""));
   }
   return list;
 }
@@ -55,7 +53,7 @@ class RetroSaver final : public tessera::Saver {
     const auto settings = read_settings(context.options);
     pixels_.reset(static_cast<uint32_t*>(allocate_pixels(FRAME_BYTES)));
     const uint32_t now = lv_tick_get();
-    if (!pixels_ || !player_.start(settings, read_playlist(context.options), owner_.previous_, now)) {
+    if (!pixels_ || !player_.start(settings, read_playlist(context.options), owner_.playback_, now)) {
       pixels_.reset();
       ESP_LOGW(TAG, "Insufficient PSRAM to start the screensaver");
       message(context.parent, "Retro CRT needs more free memory.");
@@ -92,15 +90,27 @@ class RetroSaver final : public tessera::Saver {
     draw(now);
   }
 
+  void on_state(JsonObjectConst data) override {
+    const std::string_view state = data["state"] | "";
+    if (state == "below_horizon" || state == "clear-night") sky_ = Sky::Moon;
+    else if (state == "above_horizon" || state == "sunny") sky_ = Sky::Sun;
+    else if (state == "rainy" || state == "pouring" || state == "lightning-rainy") sky_ = Sky::Rain;
+    else if (state.empty() || state == "unknown" || state == "unavailable") sky_ = Sky::Unknown;
+    else sky_ = Sky::Cloud;
+    on_tick(tessera::epoch());
+  }
+
   void on_tick(uint32_t epoch) override {
     if (!epoch) {
-      player_.set_clock({});
+      ClockTime time;
+      time.sky = sky_;
+      player_.set_clock(time);
       return;
     }
     const auto t = tessera::local_time(epoch);
     const auto text = tessera::clock_text(epoch);
     const bool hour24 = text.find(' ') == std::string::npos;
-    player_.set_clock({t.year, t.month, t.day, t.hour, t.minute, t.second, hour24});
+    player_.set_clock({t.year, t.month, t.day, t.hour, t.minute, t.second, hour24, sky_});
   }
 
  private:
@@ -112,13 +122,17 @@ class RetroSaver final : public tessera::Saver {
 
   void draw(uint32_t now) {
     player_.render(pixels_.get(), now);
-    const Scene running = player_.scene();
-    if (running != Scene::None) owner_.previous_ = running;
+    if (image_ && player_.scene() == Scene::None) {
+      message(lv_obj_get_parent(image_), "Retro CRT needs more free memory.");
+      lv_obj_delete(image_);
+      owner_.set_saver(nullptr);
+    }
     if (image_) lv_obj_invalidate(image_);
   }
 
   RetroCrt& owner_;
   Player player_;
+  Sky sky_ = Sky::Unknown;
   PixelBuffer<uint32_t> pixels_;
   lv_image_dsc_t descriptor_{};
   lv_obj_t* image_ = nullptr;
@@ -127,7 +141,7 @@ class RetroSaver final : public tessera::Saver {
 };
 
 void RetroCrt::setup() {
-  add_saver("reel", tessera::SaverStep::CLOCK, [this] { return new RetroSaver(*this); });
+  add_saver("gallery", tessera::SaverStep::OWN, [this] { return new RetroSaver(*this); });
   disable_loop();
 }
 

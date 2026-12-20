@@ -35,6 +35,7 @@ class SnakeMode : public Mode {
 
   void update(float dt) override {
     t_ += dt;
+    if (t_ >= 60) { t_ -= 60; phaseT_ -= 60; }
     switch (phase_) {
       case Phase::Play:
         acc_ += dt;
@@ -116,11 +117,10 @@ class SnakeMode : public Mode {
 
   void spawnFood() {
     if ((int)body_.size() >= N) return;
-    int c;
-    do {
-      c = (int)(rng::next() % N);
-    } while (occ_[c]);
-    food_ = c;
+    int free = rng::range(0, N - (int)body_.size() - 1);
+    for (int c = 0; c < N; ++c) {
+      if (!occ_[c] && free-- == 0) { food_ = c; return; }
+    }
   }
 
   bool neighbor(int c, int d, int& out) const {

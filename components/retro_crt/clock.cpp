@@ -6,6 +6,7 @@
 
 #include "modes.h"
 #include "rng.h"
+#include "sky.h"
 
 namespace esphome::retro_crt {
 
@@ -59,7 +60,10 @@ class ClockMode : public Mode {
 
     char date[24];
     snprintf(date, sizeof(date), "%04d-%02d-%02d", now.year, now.month, now.day);
-    fb.text(x0, yb + 6, date, 200, 1, true);
+    fb.text(x0, yb + 6, date, 216, 1, true);
+    draw_sky(fb, x0 + 99, yb + 10, now.sky, 221, 0);
+    for (int i = 0; i < 60; ++i)
+      fb.fillRect(x0 + 1 + i * 3 + i / 3, y0 + 79, 2, 2, i <= now.second ? 180 : 38);
     if (ampm) fb.text(x0 + 184, y0 - 12, ampm, 180);
 
     const int sw = 14, sh = 24, st = 3;

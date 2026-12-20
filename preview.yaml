@@ -1,10 +1,10 @@
 savers:
-  - saver: reel
-    name: Matrix rain
-    options: { playback: single, crt_scenes: [{ value: matrix, label: Matrix rain }] }
-  - saver: reel
-    name: Relay Desk
-    options: { playback: single, color_scenes: [{ value: desktop, label: Relay Desk }] }
-  - saver: reel
+  - saver: gallery
     name: 3D brick maze
-    options: { playback: single, color_scenes: [{ value: maze, label: 3D brick maze }] }
+    options: { playback: single, scenes: [{ value: maze, label: 3D brick maze }] }
+  - saver: gallery
+    name: Neon spirograph
+    options: { playback: single, scenes: [{ value: spiro, label: Neon spirograph }] }
+  - saver: gallery
+    name: Relay Desk
+    options: { playback: single, scenes: [{ value: desktop, label: Relay Desk }] }

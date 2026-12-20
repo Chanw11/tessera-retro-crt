@@ -25,7 +25,7 @@ constexpr float AMP = 100.0f;
 constexpr float SWEEP_TIME = 0.55f;   // Y-T: Zeit für eine Bildbreite
 
 enum class Wave : uint8_t { Sine, Square, Saw, Triangle };
-const char* const WAVE_NAMES[] = {"SIN", "RECHTECK", "SAEGEZAHN", "DREIECK"};
+const char* const WAVE_NAMES[] = {"SINE", "SQUARE", "SAW", "TRIANGLE"};
 
 inline float frand(float lo, float hi) { return rng::uniform(lo, hi); }
 
@@ -87,7 +87,7 @@ class ScopeMode : public Mode {
 
  private:
   void startFigure() {
-    t_ = 0;
+    t_ = (count_ == 0 ? FADE : 0);
     ++count_;
     yt_ = (count_ % 3 == 0);
     wave_ = (Wave)(rng::next() % 4);
@@ -120,7 +120,7 @@ class ScopeMode : public Mode {
       if (i > 0) {
         const float len = sqrtf((x - px) * (x - px) + (y - py) * (y - py));
         // langsamer Strahl = heller (kurze Segmente)
-        const float v = std::clamp(255.0f * 1.6f / std::max(len, 0.5f), 90.0f, 255.0f);
+        const float v = std::clamp(255.0f * 3.4f / std::max(len, 0.5f), 172.0f, 255.0f);
         fb.lineSmooth(px, py, x, y, (uint8_t)v);
       }
       px = x;
@@ -130,12 +130,15 @@ class ScopeMode : public Mode {
 
   void renderYT(CrtBuffer& fb, float env) {
     // Strahl läuft von links nach rechts; bei Überlauf beginnt er links neu
-    float from = prevBeam_, to = beam_;
-    if (to >= 1.0f) {
-      beam_ -= 1.0f;
+    if (beam_ >= 1.0f) {
+      sweep(fb, env, prevBeam_, 1);
+      beam_ -= 1;
       prevBeam_ = 0;
-      to = 1.0f;
     }
+    sweep(fb, env, prevBeam_, beam_);
+  }
+
+  void sweep(CrtBuffer& fb, float env, float from, float to) {
     const int steps = std::max(2, (int)((to - from) * 240));
     float px = 0, py = 0;
     for (int i = 0; i <= steps; ++i) {
@@ -144,7 +147,7 @@ class ScopeMode : public Mode {
       const float y = 120 - AMP * env * wave(wave_, b * cycles_ + delta_ * 0.05f);
       if (i > 0) {
         const float len = sqrtf((x - px) * (x - px) + (y - py) * (y - py));
-        const float v = std::clamp(255.0f * 1.2f / std::max(len, 0.5f), 70.0f, 255.0f);
+        const float v = std::clamp(255.0f * 1.2f / std::max(len, 0.5f), 142.0f, 255.0f);
         fb.lineSmooth(px, py, x, y, (uint8_t)v);
       }
       px = x;
